@@ -1,0 +1,2 @@
+com.enterprise.rag.framework.web.config.RagWebAutoConfiguration
+com.enterprise.rag.framework.web.config.WebCorsAutoConfiguration

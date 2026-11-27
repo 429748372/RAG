@@ -1,0 +1,1399 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>企业级 RAG 知识库管理系统</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background: #f5f7fa; }
+        .sidebar { background: #001529; min-height: 100vh; color: white; padding: 0; }
+        .sidebar .brand { padding: 20px; text-align: center; font-size: 18px; font-weight: bold; border-bottom: 1px solid #1f3a5f; }
+        .sidebar .menu-item { padding: 12px 20px; cursor: pointer; transition: all 0.3s; }
+        .sidebar .menu-item:hover, .sidebar .menu-item.active { background: #1890ff; }
+        .main-content { padding: 20px; }
+        .page-title { font-size: 20px; font-weight: bold; margin-bottom: 20px; }
+        .card { border: none; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); margin-bottom: 20px; }
+        .status-badge { padding: 4px 12px; border-radius: 12px; font-size: 12px; }
+        .status-success { background: #f6ffed; color: #52c41a; border: 1px solid #b7eb8f; }
+        .status-processing { background: #e6f7ff; color: #1890ff; border: 1px solid #91d5ff; }
+        .status-failed { background: #fff2f0; color: #ff4d4f; border: 1px solid #ffccc7; }
+        .qa-box { border: 1px solid #e8e8e8; border-radius: 8px; padding: 15px; margin-bottom: 10px; }
+        .qa-question { background: #e6f7ff; padding: 10px 15px; border-radius: 8px; margin-bottom: 10px; }
+        .qa-answer { background: #f6ffed; padding: 10px 15px; border-radius: 8px; }
+        .source-doc { background: #fffbe6; padding: 8px 12px; border-radius: 6px; margin-top: 8px; font-size: 13px; }
+        .hidden { display: none !important; }
+        .login-container { max-width: 400px; margin: 100px auto; }
+
+        /* 旋转加载图标 */
+        .spin-icon {
+            display: inline-block;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        /* 滑动进度条动画 */
+        @keyframes progressSlide {
+            0% { transform: translateX(-100%); }
+            50% { transform: translateX(150%); }
+            100% { transform: translateX(-100%); }
+        }
+
+        /* ========== 解析进度弹窗 ========== */
+        .parse-modal-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(6px);
+            z-index: 9999;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            animation: fadeIn 0.3s ease;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        .parse-modal {
+            background: white;
+            border-radius: 20px;
+            padding: 40px;
+            width: 500px;
+            max-width: 90vw;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            animation: slideUp 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        @keyframes slideUp {
+            from { transform: translateY(40px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .parse-modal-title {
+            font-size: 22px;
+            font-weight: bold;
+            text-align: center;
+            margin-bottom: 8px;
+            color: #1a1a2e;
+        }
+        .parse-modal-subtitle {
+            text-align: center;
+            color: #888;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+
+        /* 大图标动画 */
+        .parse-icon-container {
+            width: 100px;
+            height: 100px;
+            margin: 0 auto 25px;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .parse-icon-ring {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            border: 4px solid #e8f4ff;
+            border-top-color: #1890ff;
+            border-radius: 50%;
+            animation: spin 1.2s linear infinite;
+        }
+        .parse-icon-ring.inner {
+            width: 70%;
+            height: 70%;
+            border-width: 3px;
+            border-top-color: #52c41a;
+            animation: spin 0.8s linear infinite reverse;
+        }
+        .parse-icon-center {
+            font-size: 36px;
+            z-index: 1;
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+
+        /* 进度条 */
+        .parse-progress-bar {
+            height: 12px;
+            background: #f0f2f5;
+            border-radius: 10px;
+            overflow: hidden;
+            margin: 20px 0 10px;
+            position: relative;
+        }
+        .parse-progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #1890ff, #36cfc9, #52c41a);
+            background-size: 200% 100%;
+            border-radius: 10px;
+            transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+            animation: gradientMove 2s linear infinite;
+            position: relative;
+        }
+        @keyframes gradientMove {
+            0% { background-position: 0% 50%; }
+            100% { background-position: 200% 50%; }
+        }
+        .parse-progress-fill::after {
+            content: '';
+            position: absolute;
+            top: 0; right: 0; bottom: 0;
+            width: 30px;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.6), transparent);
+            animation: shimmer 1.5s ease-in-out infinite;
+        }
+        @keyframes shimmer {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(300%); }
+        }
+        .parse-progress-text {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            color: #666;
+            margin-bottom: 25px;
+        }
+        .parse-percent {
+            font-weight: bold;
+            color: #1890ff;
+            font-size: 16px;
+        }
+
+        /* 步骤列表 */
+        .parse-steps {
+            margin-top: 20px;
+        }
+        .parse-step {
+            display: flex;
+            align-items: center;
+            padding: 10px 0;
+            border-bottom: 1px solid #f5f5f5;
+        }
+        .parse-step:last-child { border-bottom: none; }
+        .step-icon {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 12px;
+            font-size: 14px;
+            flex-shrink: 0;
+        }
+        .step-done { background: #f6ffed; color: #52c41a; border: 1px solid #b7eb8f; }
+        .step-active {
+            background: #e6f7ff;
+            color: #1890ff;
+            border: 1px solid #91d5ff;
+            animation: stepPulse 1s ease-in-out infinite;
+        }
+        @keyframes stepPulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(24, 144, 255, 0.4); }
+            50% { box-shadow: 0 0 0 6px rgba(24, 144, 255, 0); }
+        }
+        .step-pending { background: #f5f5f5; color: #aaa; border: 1px solid #e8e8e8; }
+        .step-text { flex: 1; font-size: 14px; }
+        .step-text.done { color: #52c41a; font-weight: 500; }
+        .step-text.active { color: #1890ff; font-weight: 500; }
+        .step-text.pending { color: #aaa; }
+        .step-spinner {
+            color: #1890ff;
+            animation: spin 1s linear infinite;
+        }
+
+        /* 成功动画 */
+        .success-checkmark {
+            width: 80px;
+            height: 80px;
+            margin: 0 auto 20px;
+            position: relative;
+        }
+        .check-circle {
+            stroke-dasharray: 166;
+            stroke-dashoffset: 166;
+            stroke-width: 2;
+            stroke-miterlimit: 10;
+            stroke: #4bb543;
+            fill: none;
+            animation: stroke 0.6s cubic-bezier(0.65, 0, 0.45, 1) forwards;
+        }
+        .check-check {
+            transform-origin: 50% 50%;
+            stroke-dasharray: 48;
+            stroke-dashoffset: 48;
+            stroke: #4bb543;
+            stroke-width: 3;
+            fill: none;
+            animation: stroke 0.3s cubic-bezier(0.65, 0, 0.45, 1) 0.4s forwards;
+        }
+        @keyframes stroke {
+            100% { stroke-dashoffset: 0; }
+        }
+
+        /* 失败样式 */
+        .error-icon {
+            font-size: 60px;
+            text-align: center;
+            margin-bottom: 15px;
+            animation: shake 0.5s ease-in-out;
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-8px); }
+            75% { transform: translateX(8px); }
+        }
+    </style>
+</head>
+<body>
+
+<!-- 登录页 -->
+<div id="loginPage" class="login-container">
+    <div class="card">
+        <div class="card-body">
+            <h3 class="text-center mb-4">📚 企业级 RAG 知识库</h3>
+            <div class="mb-3">
+                <label class="form-label">用户名</label>
+                <input type="text" id="username" class="form-control" value="admin" placeholder="请输入用户名">
+            </div>
+            <div class="mb-3">
+                <label class="form-label">密码</label>
+                <input type="password" id="password" class="form-control" value="admin123" placeholder="请输入密码">
+            </div>
+            <button class="btn btn-primary w-100" onclick="doLogin()">登录</button>
+        </div>
+    </div>
+</div>
+
+<!-- 主页面 -->
+<div id="mainPage" class="hidden">
+    <div class="container-fluid">
+        <div class="row">
+            <div class="col-2 sidebar">
+                <div class="brand">📚 RAG 知识库</div>
+                <div class="menu-item active" onclick="showPage('dashboard')">📊 数据概览</div>
+                <div class="menu-item" onclick="showPage('knowledgeBase')">📁 知识库管理</div>
+                <div class="menu-item" onclick="showPage('document')">📄 文档管理</div>
+                <div class="menu-item" onclick="showPage('qa')">💬 智能问答</div>
+                <div class="menu-item" onclick="showPage('record')">📋 问答记录</div>
+                <div class="menu-item" style="margin-top: auto; position: absolute; bottom: 60px; width: 100%;" onclick="doLogout()">🚪 退出登录</div>
+            </div>
+            <div class="col-10 main-content">
+                <!-- 数据概览 -->
+                <div id="page-dashboard">
+                    <div class="page-title">📊 数据概览</div>
+                    <div class="row">
+                        <div class="col-3">
+                            <div class="card">
+                                <div class="card-body text-center">
+                                    <h2 id="statKbCount">1</h2>
+                                    <div>知识库数量</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-3">
+                            <div class="card">
+                                <div class="card-body text-center">
+                                    <h2 id="statDocCount">0</h2>
+                                    <div>文档数量</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-3">
+                            <div class="card">
+                                <div class="card-body text-center">
+                                    <h2 id="statChunkCount">0</h2>
+                                    <div>文本块数量</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-3">
+                            <div class="card">
+                                <div class="card-body text-center">
+                                    <h2 id="statQaCount">0</h2>
+                                    <div>问答次数</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="card-body">
+                            <h5>🚀 快速开始</h5>
+                            <p class="text-muted">欢迎使用企业级 RAG 知识库系统！按照以下步骤开始：</p>
+                            <ol>
+                                <li>在「知识库管理」中创建知识库</li>
+                                <li>在「文档管理」中上传文档（支持 PDF/Word/Excel/PPT/TXT/Markdown 等格式）</li>
+                                <li>系统自动解析文档并生成向量</li>
+                                <li>在「智能问答」中开始提问！</li>
+                            </ol>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 知识库管理 -->
+                <div id="page-knowledgeBase" class="hidden">
+                    <div class="page-title">📁 知识库管理</div>
+                    <button class="btn btn-primary mb-3" data-bs-toggle="modal" data-bs-target="#kbModal">+ 新建知识库</button>
+                    <div class="card">
+                        <div class="card-body">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>名称</th>
+                                        <th>描述</th>
+                                        <th>向量存储</th>
+                                        <th>Embedding模型</th>
+                                        <th>状态</th>
+                                        <th>创建时间</th>
+                                        <th>操作</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="kbTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 文档管理 -->
+                <div id="page-document" class="hidden">
+                    <div class="page-title">📄 文档管理</div>
+                    <div class="row mb-3 align-items-center">
+                        <div class="col-2">
+                            <select id="docKbSelect" class="form-select" onchange="loadDocuments()">
+                                <option value="">选择知识库</option>
+                            </select>
+                        </div>
+                        <div class="col-2">
+                            <input type="file" id="fileUpload" class="d-none" onchange="uploadDocument()">
+                            <button id="uploadBtn" class="btn btn-primary w-100" onclick="document.getElementById('fileUpload').click()">
+                                📤 上传文档
+                            </button>
+                        </div>
+                        <div class="col-8 text-end">
+                            <span class="text-muted" id="uploadHint">支持 PDF / Word / Excel / PPT / TXT / Markdown 等格式</span>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="card-body">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>文件名</th>
+                                        <th>类型</th>
+                                        <th>大小</th>
+                                        <th>分块数</th>
+                                        <th>状态</th>
+                                        <th>创建时间</th>
+                                        <th>操作</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="docTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 智能问答 -->
+                <div id="page-qa" class="hidden">
+                    <div class="page-title">💬 智能问答</div>
+                    <div class="row">
+                        <div class="col-3">
+                            <div class="card">
+                                <div class="card-body p-2">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <h6 class="mb-0">💬 会话列表</h6>
+                                        <button class="btn btn-sm btn-primary" onclick="newSession()">+ 新会话</button>
+                                    </div>
+                                    <select id="qaSessionKbSelect" class="form-select form-select-sm mb-2" onchange="loadSessionList()">
+                                        <option value="">全部知识库</option>
+                                    </select>
+                                    <div id="sessionList" style="max-height: 400px; overflow-y: auto;">
+                                        <div class="text-muted text-center small">暂无会话</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="card">
+                                <div class="card-body">
+                                    <div id="qaList" style="height: 450px; overflow-y: auto; margin-bottom: 10px;"></div>
+                                    <div class="input-group mt-3">
+                                        <select id="qaKbSelect" class="form-select" style="width: 150px;">
+                                            <option value="">选择知识库</option>
+                                        </select>
+                                        <input type="text" id="qaInput" class="form-control" placeholder="请输入您的问题... 按Enter发送" onkeydown="if(event.key==='Enter')doAsk()">
+                                        <button class="btn btn-primary" onclick="doAsk()">发送</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-3">
+                            <div class="card">
+                                <div class="card-body">
+                                    <h6>⚙️ 问答设置</h6>
+                                    <div class="mb-2">
+                                        <label class="form-label">返回数量 (TopK)</label>
+                                        <input type="number" id="topK" value="5" class="form-control" min="1" max="20">
+                                    </div>
+                                    <div class="mb-2">
+                                        <label class="form-label">相似度阈值</label>
+                                        <input type="number" id="scoreThreshold" value="0.7" step="0.1" class="form-control" min="0" max="1">
+                                    </div>
+                                    <div class="text-muted small mt-3">
+                                        当前会话：<br>
+                                        <span id="currentSessionLabel" class="text-primary">未选择</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 问答记录 -->
+                <div id="page-record" class="hidden">
+                    <div class="page-title">📋 问答记录</div>
+                    <div class="row mb-3">
+                        <div class="col-3">
+                            <label class="form-label">知识库</label>
+                            <select id="recordKbSelect" class="form-select" onchange="loadQaRecords()">
+                                <option value="">全部知识库</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="card-body">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th style="width: 120px;">ID</th>
+                                        <th>问题</th>
+                                        <th style="width: 120px;">模型</th>
+                                        <th style="width: 80px;">Token</th>
+                                        <th style="width: 80px;">耗时</th>
+                                        <th style="width: 160px;">时间</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="recordTableBody">
+                                    <tr><td colspan="6" class="text-center text-muted">暂无记录</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 知识库弹窗 -->
+<div class="modal fade" id="kbModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">新建知识库</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label">知识库名称 *</label>
+                    <input type="text" id="kbName" class="form-control" placeholder="请输入知识库名称">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">描述</label>
+                    <textarea id="kbDesc" class="form-control" rows="3"></textarea>
+                </div>
+                <div class="row">
+                    <div class="col-6">
+                        <label class="form-label">向量存储</label>
+                        <select id="kbVectorType" class="form-select">
+                            <option value="disk" selected>💾 磁盘存储（默认）</option>
+                            <option value="milvus">🚀 Milvus（生产级）</option>
+                            <option value="memory">🧠 内存（重启丢失）</option>
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label">Embedding模型</label>
+                        <select id="kbEmbedding" class="form-select" onchange="onKbEmbeddingChange()">
+                            <option value="ollama" selected>Ollama（本地）</option>
+                            <option value="deepseek">DeepSeek</option>
+                            <option value="openai">OpenAI</option>
+                            <option value="qwen">通义千问</option>
+                            <option value="kimi">Kimi</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="row mt-3">
+                    <div class="col-6">
+                        <label class="form-label">Embedding维度</label>
+                        <input type="number" id="kbEmbeddingDim" value="768" class="form-control" readonly>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label">Embedding模型名</label>
+                        <input type="text" id="kbEmbeddingModel" value="nomic-embed-text" class="form-control" placeholder="模型名称">
+                    </div>
+                </div>
+                <div class="row mt-3">
+                    <div class="col-6">
+                        <label class="form-label">分块大小</label>
+                        <input type="number" id="kbChunkSize" value="500" class="form-control">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label">重叠大小</label>
+                        <input type="number" id="kbChunkOverlap" value="50" class="form-control">
+                    </div>
+                </div>
+                <div class="row mt-3">
+                    <div class="col-6">
+                        <label class="form-label">
+                            <input type="checkbox" id="kbEnableParentChild"> 
+                            启用父子分块
+                        </label>
+                    </div>
+                    <div class="col-3">
+                        <label class="form-label">父块大小</label>
+                        <input type="number" id="kbParentChunkSize" value="1500" class="form-control">
+                    </div>
+                    <div class="col-3">
+                        <label class="form-label">子块大小</label>
+                        <input type="number" id="kbChildChunkSize" value="300" class="form-control">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="createKb()">创建</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+const API_BASE = '/api';
+let token = localStorage.getItem('rag_token') || '';
+
+// ============ 统一请求封装：自动带 token + 统一处理 401 登录态过期 ============
+// 跳转登录页（清 token + 切回登录视图），加标记避免多个并发请求同时弹框/重复跳转
+let sessionExpiredHandled = false;
+function handleSessionExpired(message) {
+    if (sessionExpiredHandled) return;
+    sessionExpiredHandled = true;
+    localStorage.removeItem('rag_token');
+    token = '';
+    alert(message || '登录已过期，请重新登录');
+    location.reload();
+}
+
+// 统一 fetch：自动注入 Authorization，集中识别后端 401（含 HTTP 状态码与业务 code 两种）
+function apiFetch(url, options = {}) {
+    const headers = Object.assign({}, options.headers || {});
+    if (token && !headers['Authorization']) {
+        headers['Authorization'] = 'Bearer ' + token;
+    }
+    return fetch(url, Object.assign({}, options, { headers }))
+        .then(async (resp) => {
+            // 后端拦截器目前以 HTTP 200 + body code=401 返回，这里两种情况都兜住
+            let json = null;
+            try { json = await resp.clone().json(); } catch (e) { /* 非 JSON 响应 */ }
+            if (resp.status === 401 || (json && json.code === 401)) {
+                handleSessionExpired(json ? json.message : '登录已过期，请重新登录');
+                // 返回一个永不 resolve 的 Promise，阻断后续 .then 用空数据渲染
+                return new Promise(() => {});
+            }
+            return resp;
+        });
+}
+
+// 初始化：有 token 时先校验有效性，再决定进入主界面还是登录页
+window.onload = function() {
+    if (!token) {
+        return; // 无 token，保持登录页
+    }
+    // 用一个轻量接口验证 token 是否仍有效；401 会被 apiFetch 统一拦截并退回登录页
+    apiFetch(API_BASE + '/stat/overview')
+        .then(r => r.json())
+        .then(res => {
+            if (res.code === 200) {
+                showMain();
+            }
+        })
+        .catch(() => { /* 网络异常等保持登录页，不强制跳转 */ });
+};
+
+// 登录
+function doLogin() {
+    const username = document.getElementById('username').value;
+    const password = document.getElementById('password').value;
+    // 登录接口用原生 fetch：未登录场景，失败时正常提示，不走 401 拦截
+    fetch(API_BASE + '/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+    })
+    .then(r => r.json())
+    .then(res => {
+        if (res.code === 200) {
+            token = res.data.token;
+            localStorage.setItem('rag_token', token);
+            sessionExpiredHandled = false;
+            showMain();
+            loadDashboard();
+        } else {
+            alert(res.message);
+        }
+    });
+}
+
+// 退出
+function doLogout() {
+    apiFetch(API_BASE + '/logout', {
+        method: 'POST'
+    });
+    localStorage.removeItem('rag_token');
+    token = '';
+    location.reload();
+}
+
+function showMain() {
+    document.getElementById('loginPage').classList.add('hidden');
+    document.getElementById('mainPage').classList.remove('hidden');
+    loadKnowledgeBases();
+    loadKbSelects();
+}
+
+// 切换页面
+function showPage(page) {
+    document.querySelectorAll('[id^="page-"]').forEach(p => p.classList.add('hidden'));
+    document.getElementById('page-' + page).classList.remove('hidden');
+    document.querySelectorAll('.menu-item').forEach(m => m.classList.remove('active'));
+    event.target.classList.add('active');
+    if (page === 'dashboard') loadDashboard();
+    if (page === 'knowledgeBase') loadKnowledgeBases();
+    if (page === 'document') loadKbSelects('docKbSelect');
+    if (page === 'qa') {
+        loadKbSelects('qaKbSelect');
+        loadKbSelects('qaSessionKbSelect', true);
+        loadSessionList();
+    }
+    if (page === 'record') {
+        loadKbSelects('recordKbSelect', true);
+        loadQaRecords();
+    }
+}
+
+// 加载数据概览统计
+function loadDashboard() {
+    apiFetch(API_BASE + '/stat/overview', {
+        headers: { 'Authorization': 'Bearer ' + token }
+    })
+    .then(r => r.json())
+    .then(res => {
+        const data = res.data || {};
+        document.getElementById('statKbCount').textContent = data.kbCount || 0;
+        document.getElementById('statDocCount').textContent = data.docCount || 0;
+        document.getElementById('statChunkCount').textContent = data.chunkCount || 0;
+        document.getElementById('statQaCount').textContent = data.qaCount || 0;
+    });
+}
+
+// 加载知识库列表
+function loadKnowledgeBases() {
+    apiFetch(API_BASE + '/knowledge-base/page?pageSize=50', {
+        headers: { 'Authorization': 'Bearer ' + token }
+    })
+    .then(r => r.json())
+    .then(res => {
+        const list = res.data.records || [];
+        document.getElementById('statKbCount').textContent = res.data.total || 0;
+        const tbody = document.getElementById('kbTableBody');
+        tbody.innerHTML = list.map(kb => `
+            <tr>
+                <td>${kb.id}</td>
+                <td><strong>${kb.name}</strong></td>
+                <td>${kb.description || '-'}</td>
+                <td>${kb.vectorStoreType === 'milvus' ? '🚀 Milvus' : kb.vectorStoreType === 'disk' ? '💾 磁盘' : '🧠 内存'}</td>
+                <td>${kb.embeddingProvider || '-'} / ${kb.embeddingModel || '-'}</td>
+                <td><span class="status-badge status-success">${kb.status === 1 ? '启用' : '禁用'}</span></td>
+                <td>${kb.createTime}</td>
+                <td><button class="btn btn-sm btn-danger" onclick="deleteKb('${kb.id}')">删除</button></td>
+            </tr>
+        `).join('');
+    });
+}
+
+// 加载知识库下拉
+// selectId: 下拉框ID；withAll: 是否加"全部知识库"选项
+function loadKbSelects(selectId, withAll) {
+    apiFetch(API_BASE + '/knowledge-base/page?pageSize=50', {
+        headers: { 'Authorization': 'Bearer ' + token }
+    })
+    .then(r => r.json())
+    .then(res => {
+        const list = res.data.records || [];
+        const options = list.map(kb => `<option value="${kb.id}">${kb.name}</option>`).join('');
+        const defaultOption = withAll 
+            ? '<option value="">全部知识库</option>' 
+            : '<option value="">选择知识库</option>';
+        if (selectId) {
+            document.getElementById(selectId).innerHTML = defaultOption + options;
+        } else {
+            // 兼容旧调用：同时更新所有下拉框
+            ['docKbSelect', 'qaKbSelect'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.innerHTML = '<option value="">选择知识库</option>' + options;
+            });
+        }
+    });
+}
+
+// 创建知识库
+function createKb() {
+    const enablePC = document.getElementById('kbEnableParentChild').checked ? 1 : 0;
+    const data = {
+        name: document.getElementById('kbName').value,
+        description: document.getElementById('kbDesc').value,
+        vectorStoreType: document.getElementById('kbVectorType').value,
+        embeddingProvider: document.getElementById('kbEmbedding').value,
+        embeddingModel: document.getElementById('kbEmbeddingModel').value,
+        embeddingDimension: parseInt(document.getElementById('kbEmbeddingDim').value),
+        chunkSize: parseInt(document.getElementById('kbChunkSize').value),
+        chunkOverlap: parseInt(document.getElementById('kbChunkOverlap').value),
+        enableParentChild: enablePC,
+        parentChunkSize: parseInt(document.getElementById('kbParentChunkSize').value),
+        childChunkSize: parseInt(document.getElementById('kbChildChunkSize').value)
+    };
+    apiFetch(API_BASE + '/knowledge-base', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+        body: JSON.stringify(data)
+    })
+    .then(r => r.json())
+    .then(res => {
+        if (res.code === 200) {
+            alert('创建成功！');
+            bootstrap.Modal.getInstance(document.getElementById('kbModal')).hide();
+            loadKnowledgeBases();
+            loadKbSelects();
+        } else {
+            alert(res.message);
+        }
+    });
+}
+
+// 删除知识库
+function deleteKb(id) {
+    if (!confirm('确定要删除这个知识库吗？')) return;
+    apiFetch(API_BASE + '/knowledge-base/' + id, {
+        method: 'DELETE',
+        headers: { 'Authorization': 'Bearer ' + token }
+    })
+    .then(r => r.json())
+    .then(res => {
+        if (res.code === 200) {
+            alert('删除成功！');
+            loadKnowledgeBases();
+        } else {
+            alert(res.message);
+        }
+    });
+}
+
+// 上传文档
+let docPollTimer = null;  // 文档状态轮询定时器
+
+function uploadDocument() {
+    const kbId = document.getElementById('docKbSelect').value;
+    if (!kbId) { alert('请先选择知识库'); return; }
+    const fileInput = document.getElementById('fileUpload');
+    const file = fileInput.files[0];
+    if (!file) return;
+
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('kbId', kbId);
+
+    // 显示上传中提示
+    const uploadBtn = document.getElementById('uploadBtn');
+    const originalText = uploadBtn.textContent;
+    uploadBtn.disabled = true;
+    uploadBtn.textContent = '📤 上传中...';
+
+    apiFetch(API_BASE + '/document/upload', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + token },
+        body: formData
+    })
+    .then(r => r.json())
+    .then(res => {
+        uploadBtn.disabled = false;
+        uploadBtn.textContent = originalText;
+        fileInput.value = '';
+        if (res.code === 200) {
+            loadDocuments();
+            // 显示解析进度弹窗
+            const doc = res.data;
+            showParseModal(file.name, doc.id || doc);
+        } else {
+            alert(res.message);
+        }
+    })
+    .catch(() => {
+        uploadBtn.disabled = false;
+        uploadBtn.textContent = originalText;
+    });
+}
+
+// 加载文档
+function loadDocuments() {
+    const kbId = document.getElementById('docKbSelect').value;
+    if (!kbId) return;
+    apiFetch(API_BASE + '/document/page?kbId=' + kbId + '&pageSize=50', {
+        headers: { 'Authorization': 'Bearer ' + token }
+    })
+    .then(r => r.json())
+    .then(res => {
+        const list = res.data.records || [];
+        document.getElementById('statDocCount').textContent = res.data.total || 0;
+        const statusMap = {
+            0: ['⏳ 待处理', 'status-processing', false],
+            1: ['📝 解析中...', 'status-processing', true],
+            2: ['✅ 已解析', 'status-processing', false],
+            3: ['🧮 向量化中...', 'status-processing', true],
+            4: ['✔ 已完成', 'status-success', false],
+            5: ['❌ 处理失败', 'status-failed', false]
+        };
+        const tbody = document.getElementById('docTableBody');
+        tbody.innerHTML = list.map(doc => {
+            const s = statusMap[doc.status] || ['未知', '', false];
+            const animIcon = s[2] ? '<span class="spin-icon">⟳</span> ' : '';
+            const progressBar = s[2] ? `
+                <div style="height:4px;background:#e9ecef;border-radius:2px;margin-top:4px;overflow:hidden;">
+                    <div style="height:100%;width:40%;background:currentColor;border-radius:2px;animation:progressSlide 1.5s ease-in-out infinite;"></div>
+                </div>` : '';
+            const errorInfo = doc.status === 5 && doc.errorMsg ? 
+                `<br><small class="text-danger" title="${doc.errorMsg}">错误: ${doc.errorMsg.substring(0,30)}...</small>` : '';
+            return `
+            <tr>
+                <td>${doc.id}</td>
+                <td>${doc.fileName}${errorInfo}</td>
+                <td>${doc.fileType}</td>
+                <td>${formatSize(doc.fileSize)}</td>
+                <td>${doc.chunkCount || 0}</td>
+                <td>
+                    <span class="status-badge ${s[1]}">${animIcon}${s[0]}</span>
+                    ${progressBar}
+                </td>
+                <td>${doc.createTime}</td>
+                <td>
+                    <button class="btn btn-sm btn-info" onclick="reparseDoc('${doc.id}')" ${s[2] ? 'disabled' : ''}>重新解析</button>
+                    <button class="btn btn-sm btn-danger" onclick="deleteDoc('${doc.id}')" ${s[2] ? 'disabled' : ''}>删除</button>
+                </td>
+            </tr>
+        `;
+        }).join('');
+
+        // 检查是否还有处理中的文档，决定是否继续轮询
+        const processing = list.some(d => d.status === 0 || d.status === 1 || d.status === 2 || d.status === 3);
+        if (processing) {
+            startDocPolling();
+        } else {
+            stopDocPolling();
+        }
+    });
+}
+
+// 开始轮询文档状态
+function startDocPolling() {
+    if (docPollTimer) return;
+    docPollTimer = setInterval(() => {
+        const kbId = document.getElementById('docKbSelect')?.value;
+        const pageKb = document.getElementById('page-document');
+        if (pageKb && !pageKb.classList.contains('hidden') && kbId) {
+            loadDocuments();
+        }
+    }, 3000);
+}
+
+// 停止轮询
+function stopDocPolling() {
+    if (docPollTimer) {
+        clearInterval(docPollTimer);
+        docPollTimer = null;
+    }
+}
+
+function reparseDoc(id) {
+    // 先获取文档信息用于显示
+    apiFetch(API_BASE + '/document/' + id, {
+        headers: { 'Authorization': 'Bearer ' + token }
+    })
+    .then(r => r.json())
+    .then(res => {
+        const docName = (res.data && res.data.fileName) || '文档';
+        apiFetch(API_BASE + '/document/reparse/' + id, {
+            method: 'POST',
+            headers: { 'Authorization': 'Bearer ' + token }
+        })
+        .then(r => r.json())
+        .then(res2 => {
+            if (res2.code === 200) {
+                loadDocuments();
+                showParseModal(docName, id);
+            } else {
+                alert(res2.message);
+            }
+        });
+    });
+}
+
+function deleteDoc(id) {
+    console.log('删除文档，ID:', id, typeof id);
+    if (!confirm('确定删除？')) return;
+    apiFetch(API_BASE + '/document/' + id, {
+        method: 'DELETE',
+        headers: { 'Authorization': 'Bearer ' + token }
+    })
+    .then(r => r.json())
+    .then(res => {
+        alert(res.code === 200 ? '删除成功！' : res.message);
+        loadDocuments();
+    });
+}
+
+// 问答
+let currentSessionId = null;
+
+// 新建会话
+function newSession() {
+    currentSessionId = null;
+    document.getElementById('qaList').innerHTML = '';
+    document.getElementById('currentSessionLabel').textContent = '新会话';
+    document.getElementById('qaInput').focus();
+    loadSessionList();
+}
+
+// 加载会话列表
+function loadSessionList() {
+    const kbId = document.getElementById('qaSessionKbSelect').value;
+    const params = new URLSearchParams();
+    if (kbId) params.append('kbId', kbId);
+    apiFetch(API_BASE + '/qa/session/list?' + params.toString(), {
+        headers: { 'Authorization': 'Bearer ' + token }
+    })
+    .then(r => r.json())
+    .then(res => {
+        const list = res.data || [];
+        const container = document.getElementById('sessionList');
+        if (list.length === 0) {
+            container.innerHTML = '<div class="text-muted text-center small py-3">暂无会话</div>';
+            return;
+        }
+        container.innerHTML = list.map(s => {
+            const isActive = s.sessionId === currentSessionId ? 'active' : '';
+            const title = s.question ? s.question.substring(0, 20) + (s.question.length > 20 ? '...' : '') : '新会话';
+            return `
+                <div class="session-item ${isActive}" onclick="switchSession('${s.sessionId}')" style="padding: 8px 10px; cursor: pointer; border-radius: 4px; margin-bottom: 2px; font-size: 14px; display: flex; justify-content: space-between; align-items: center;" onmouseover="this.style.backgroundColor='#e9ecef'" onmouseout="this.style.backgroundColor='${isActive ? '#cfe2ff' : 'transparent'}'">
+                    <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1;">${title}</span>
+                    <span onclick="event.stopPropagation(); deleteSession('${s.sessionId}')" style="color: #dc3545; font-size: 12px; margin-left: 5px;">✕</span>
+                </div>
+            `;
+        }).join('');
+    });
+}
+
+// 切换会话
+function switchSession(sessionId) {
+    currentSessionId = sessionId;
+    document.getElementById('currentSessionLabel').textContent = sessionId.substring(0, 8) + '...';
+    loadSessionMessages(sessionId);
+    loadSessionList();
+}
+
+// 加载会话消息
+function loadSessionMessages(sessionId) {
+    apiFetch(API_BASE + '/qa/session/messages?sessionId=' + sessionId, {
+        headers: { 'Authorization': 'Bearer ' + token }
+    })
+    .then(r => r.json())
+    .then(res => {
+        const list = res.data || [];
+        const qaList = document.getElementById('qaList');
+        qaList.innerHTML = '';
+        list.forEach(record => {
+            // 问题
+            qaList.innerHTML += `
+                <div class="qa-box">
+                    <div class="qa-question">🙋 ${record.question}</div>
+                </div>
+            `;
+            // 回答
+            let html = '🤖 ' + (record.answer || '').replace(/\n/g, '<br>');
+            if (record.sourceDocs) {
+                try {
+                    const docs = JSON.parse(record.sourceDocs);
+                    if (docs && docs.length > 0) {
+                        html += '<br><br><strong>📚 参考资料：</strong>';
+                        docs.forEach((doc, i) => {
+                            const content = doc.content ? doc.content.substring(0, 100) + '...' : '';
+                            html += `<div class="source-doc">[${i+1}] ${doc.docTitle || '未知'} (相似度: ${(doc.score||0).toFixed(3)})<br>${content}</div>`;
+                        });
+                    }
+                } catch(e) {}
+            }
+            html += `<br><small class="text-muted">耗时: ${record.latencyMs || 0}ms | Tokens: ${(record.promptTokens||0) + (record.completionTokens||0)}</small>`;
+            qaList.innerHTML += `
+                <div class="qa-box">
+                    <div class="qa-answer">${html}</div>
+                </div>
+            `;
+        });
+        // 滚动到底部
+        qaList.scrollTop = qaList.scrollHeight;
+    });
+}
+
+// 删除会话
+function deleteSession(sessionId) {
+    if (!confirm('确定删除这个会话吗？')) return;
+    apiFetch(API_BASE + '/qa/session/' + sessionId, {
+        method: 'DELETE',
+        headers: { 'Authorization': 'Bearer ' + token }
+    })
+    .then(r => r.json())
+    .then(res => {
+        if (res.code === 200) {
+            if (currentSessionId === sessionId) {
+                newSession();
+            } else {
+                loadSessionList();
+            }
+        } else {
+            alert(res.message);
+        }
+    });
+}
+
+function doAsk() {
+    const kbId = document.getElementById('qaKbSelect').value;
+    const question = document.getElementById('qaInput').value;
+    if (!kbId) { alert('请选择知识库'); return; }
+    if (!question.trim()) return;
+
+    // 如果没有当前会话，创建一个新的
+    if (!currentSessionId) {
+        currentSessionId = generateSessionId();
+        document.getElementById('currentSessionLabel').textContent = currentSessionId.substring(0, 8) + '...';
+    }
+
+    const qaList = document.getElementById('qaList');
+    const answerId = 'answer-' + Date.now();
+    qaList.innerHTML += `
+        <div class="qa-box">
+            <div class="qa-question">🙋 ${question}</div>
+            <div class="qa-answer" id="${answerId}">⏳ 正在思考中...（本地模型推理较慢，请耐心等待）</div>
+        </div>
+    `;
+    qaList.scrollTop = qaList.scrollHeight;
+    document.getElementById('qaInput').value = '';
+
+    apiFetch(API_BASE + '/qa/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+        body: JSON.stringify({
+            kbId: kbId,
+            question,
+            sessionId: currentSessionId,
+            topK: parseInt(document.getElementById('topK').value),
+            scoreThreshold: parseFloat(document.getElementById('scoreThreshold').value)
+        })
+    })
+    .then(r => r.json())
+    .then(res => {
+        const answerEl = document.getElementById(answerId);
+        if (res.code === 200) {
+            const data = res.data;
+            let html = '🤖 ' + data.answer.replace(/\n/g, '<br>');
+            if (data.sourceDocs && data.sourceDocs.length > 0) {
+                html += '<br><br><strong>📚 参考资料：</strong>';
+                data.sourceDocs.forEach((doc, i) => {
+                    html += `<div class="source-doc">[${i+1}] ${doc.docTitle} (相似度: ${doc.score.toFixed(3)})<br>${doc.content.substring(0, 100)}...</div>`;
+                });
+            }
+            html += `<br><small class="text-muted">耗时: ${data.latencyMs}ms | Tokens: ${data.promptTokens + data.completionTokens}</small>`;
+            answerEl.innerHTML = html;
+            // 刷新会话列表
+            loadSessionList();
+        } else {
+            answerEl.innerHTML = '❌ ' + res.message;
+        }
+        qaList.scrollTop = qaList.scrollHeight;
+    });
+}
+
+function generateSessionId() {
+    return 'sess_' + Date.now() + '_' + Math.random().toString(36).substring(2, 10);
+}
+
+// ========== 知识库创建辅助函数 ==========
+// 不同 Embedding 模型的默认配置
+const EMBEDDING_CONFIG = {
+    ollama:   { dim: 768,  model: 'nomic-embed-text' },
+    deepseek: { dim: 1536, model: 'deepseek-embedding' },
+    openai:   { dim: 1536, model: 'text-embedding-3-small' },
+    qwen:     { dim: 1024, model: 'text-embedding-v2' },
+    kimi:     { dim: 1024, model: 'm3e' }
+};
+
+function onKbEmbeddingChange() {
+    const provider = document.getElementById('kbEmbedding').value;
+    const cfg = EMBEDDING_CONFIG[provider];
+    if (cfg) {
+        document.getElementById('kbEmbeddingDim').value = cfg.dim;
+        document.getElementById('kbEmbeddingModel').value = cfg.model;
+    }
+}
+
+// ========== 解析进度弹窗 ==========
+let currentParseDocId = null;
+let parsePollTimer = null;
+
+// 状态对应配置：[进度%, 当前步骤(1-5), 状态文字]
+const statusProgressMap = {
+    0: [5, 1, '等待上传...'],
+    1: [25, 2, '正在解析文档内容...'],
+    2: [55, 3, '正在分割文本块...'],
+    3: [75, 4, '正在向量化处理...'],
+    4: [100, 5, '处理完成！'],
+    5: [0, 0, '处理失败']
+};
+
+function showParseModal(filename, docId) {
+    currentParseDocId = docId;
+    document.getElementById('parseModalFilename').textContent = filename;
+    document.getElementById('parseProgressModal').classList.remove('hidden');
+    document.getElementById('parseLoadingView').classList.remove('hidden');
+    document.getElementById('parseSuccessView').classList.add('hidden');
+    document.getElementById('parseErrorView').classList.add('hidden');
+    updateParseProgress(0);
+    startParsePolling();
+}
+
+function closeParseModal() {
+    document.getElementById('parseProgressModal').classList.add('hidden');
+    currentParseDocId = null;
+    if (parsePollTimer) {
+        clearInterval(parsePollTimer);
+        parsePollTimer = null;
+    }
+    loadDocuments();
+}
+
+function updateParseProgress(status) {
+    const cfg = statusProgressMap[status] || [0, 0, '未知状态'];
+    const percent = cfg[0];
+    const currentStep = cfg[1];
+    const statusText = cfg[2];
+
+    // 更新进度条
+    document.getElementById('parseProgressFill').style.width = percent + '%';
+    document.getElementById('parsePercent').textContent = percent + '%';
+    document.getElementById('parseStatusText').textContent = statusText;
+
+    // 更新步骤状态
+    const stepNames = ['📤 上传文档', '📝 解析内容', '✂️ 文本分块', '🧮 向量化处理', '✅ 完成入库'];
+    for (let i = 1; i <= 5; i++) {
+        const iconEl = document.getElementById('step-icon-' + i);
+        const textEl = document.getElementById('step-text-' + i);
+        iconEl.className = 'step-icon';
+        textEl.className = 'step-text';
+
+        if (i < currentStep) {
+            // 已完成
+            iconEl.classList.add('step-done');
+            iconEl.innerHTML = '✓';
+            textEl.classList.add('done');
+        } else if (i === currentStep) {
+            // 进行中
+            iconEl.classList.add('step-active');
+            iconEl.innerHTML = '<span class="step-spinner">⟳</span>';
+            textEl.classList.add('active');
+        } else {
+            // 待处理
+            iconEl.classList.add('step-pending');
+            iconEl.innerHTML = i;
+            textEl.classList.add('pending');
+        }
+        textEl.textContent = stepNames[i - 1];
+    }
+
+    // 成功
+    if (status === 4) {
+        setTimeout(() => {
+            document.getElementById('parseLoadingView').classList.add('hidden');
+            document.getElementById('parseSuccessView').classList.remove('hidden');
+            if (parsePollTimer) {
+                clearInterval(parsePollTimer);
+                parsePollTimer = null;
+            }
+        }, 500);
+    }
+
+    // 失败
+    if (status === 5) {
+        setTimeout(() => {
+            document.getElementById('parseLoadingView').classList.add('hidden');
+            document.getElementById('parseErrorView').classList.remove('hidden');
+            if (parsePollTimer) {
+                clearInterval(parsePollTimer);
+                parsePollTimer = null;
+            }
+        }, 300);
+    }
+}
+
+function startParsePolling() {
+    if (parsePollTimer) clearInterval(parsePollTimer);
+    parsePollTimer = setInterval(() => {
+        if (!currentParseDocId) return;
+        apiFetch(API_BASE + '/document/' + currentParseDocId, {
+            headers: { 'Authorization': 'Bearer ' + token }
+        })
+        .then(r => r.json())
+        .then(res => {
+            if (res.code === 200 && res.data) {
+                const doc = res.data;
+                updateParseProgress(doc.status);
+                document.getElementById('parseChunkCount').textContent = doc.chunkCount || 0;
+                if (doc.errorMsg) {
+                    document.getElementById('parseErrorMsg').textContent = doc.errorMsg;
+                }
+                // 完成或失败时，延迟后再停止轮询
+                if (doc.status === 4 || doc.status === 5) {
+                    // 让动画播完
+                }
+            }
+        });
+    }, 2000);
+}
+
+function formatSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024*1024) return (bytes/1024).toFixed(1) + ' KB';
+    return (bytes/1024/1024).toFixed(1) + ' MB';
+}
+
+// 加载问答记录
+function loadQaRecords() {
+    const kbId = document.getElementById('recordKbSelect').value;
+    const params = new URLSearchParams({
+        pageNum: 1,
+        pageSize: 20
+    });
+    if (kbId) params.append('kbId', kbId);
+    apiFetch(API_BASE + '/qa/record/page?' + params.toString(), {
+        headers: { 'Authorization': 'Bearer ' + token }
+    })
+    .then(r => r.json())
+    .then(res => {
+        const list = res.data.records || [];
+        const tbody = document.getElementById('recordTableBody');
+        if (list.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">暂无记录</td></tr>';
+            return;
+        }
+        tbody.innerHTML = list.map(record => `
+            <tr>
+                <td title="${record.id}">${String(record.id).slice(0, 12)}...</td>
+                <td style="max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${record.question}">${record.question}</td>
+                <td>${record.model || '-'}</td>
+                <td>${record.totalTokens || 0}</td>
+                <td>${Math.round((record.latencyMs || 0) / 1000)}秒</td>
+                <td>${record.createTime || ''}</td>
+            </tr>
+        `).join('');
+    });
+}
+</script>
+
+<!-- 解析进度弹窗 -->
+<div id="parseProgressModal" class="parse-modal-overlay hidden">
+    <div class="parse-modal">
+        <div id="parseLoadingView">
+            <div class="parse-icon-container">
+                <div class="parse-icon-ring"></div>
+                <div class="parse-icon-ring inner"></div>
+                <div class="parse-icon-center">📄</div>
+            </div>
+            <div class="parse-modal-title" id="parseModalTitle">正在解析文档</div>
+            <div class="parse-modal-subtitle" id="parseModalFilename">document.pdf</div>
+
+            <div class="parse-progress-bar">
+                <div class="parse-progress-fill" id="parseProgressFill" style="width: 5%"></div>
+            </div>
+            <div class="parse-progress-text">
+                <span id="parseStatusText">准备中...</span>
+                <span class="parse-percent" id="parsePercent">5%</span>
+            </div>
+
+            <div class="parse-steps">
+                <div class="parse-step">
+                    <div class="step-icon step-done" id="step-icon-1">✓</div>
+                    <div class="step-text done" id="step-text-1">📤 上传文档</div>
+                </div>
+                <div class="parse-step">
+                    <div class="step-icon step-active" id="step-icon-2"><span class="step-spinner">⟳</span></div>
+                    <div class="step-text active" id="step-text-2">📝 解析内容</div>
+                </div>
+                <div class="parse-step">
+                    <div class="step-icon step-pending" id="step-icon-3">3</div>
+                    <div class="step-text pending" id="step-text-3">✂️ 文本分块</div>
+                </div>
+                <div class="parse-step">
+                    <div class="step-icon step-pending" id="step-icon-4">4</div>
+                    <div class="step-text pending" id="step-text-4">🧮 向量化处理</div>
+                </div>
+                <div class="parse-step">
+                    <div class="step-icon step-pending" id="step-icon-5">5</div>
+                    <div class="step-text pending" id="step-text-5">✅ 完成入库</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 成功视图 -->
+        <div id="parseSuccessView" class="hidden">
+            <div class="success-checkmark">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 52 52">
+                    <circle class="check-circle" cx="26" cy="26" r="25" fill="none"/>
+                    <path class="check-check" fill="none" d="M14 27l7 7 16-16"/>
+                </svg>
+            </div>
+            <div class="parse-modal-title" style="color: #52c41a;">解析完成！</div>
+            <div class="parse-modal-subtitle" id="parseSuccessInfo">
+                共生成 <strong style="color: #52c41a;" id="parseChunkCount">0</strong> 个文本块
+            </div>
+            <button class="btn btn-success w-100" style="margin-top: 20px;" onclick="closeParseModal()">完成</button>
+        </div>
+
+        <!-- 失败视图 -->
+        <div id="parseErrorView" class="hidden">
+            <div class="error-icon">❌</div>
+            <div class="parse-modal-title" style="color: #ff4d4f;">解析失败</div>
+            <div class="parse-modal-subtitle" id="parseErrorMsg">出错了...</div>
+            <button class="btn btn-danger w-100" style="margin-top: 20px;" onclick="closeParseModal()">知道了</button>
+        </div>
+    </div>
+</div>
+
+</body>
+</html>

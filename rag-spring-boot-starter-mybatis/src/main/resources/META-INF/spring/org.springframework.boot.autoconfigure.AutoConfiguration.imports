@@ -1,0 +1,2 @@
+com.enterprise.rag.framework.mybatis.config.RagMybatisAutoConfiguration
+com.enterprise.rag.framework.mybatis.config.JacksonLongStringConfiguration

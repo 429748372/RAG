@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.enterprise.rag</groupId>
+        <artifactId>enterprise-rag-framework</artifactId>
+        <version>1.0.0</version>
+    </parent>
+    <artifactId>rag-admin</artifactId>
+    <packaging>jar</packaging>
+    <name>RAG Admin</name>
+    <description>Web 管理后台</description>
+    <dependencies>
+        <dependency>
+            <groupId>com.enterprise.rag</groupId>
+            <artifactId>rag-service</artifactId>
+        </dependency>
+        <!-- 芋道风格 web starter：提供统一全局异常处理 + 跨域，引依赖即生效 -->
+        <dependency>
+            <groupId>com.enterprise.rag</groupId>
+            <artifactId>rag-spring-boot-starter-web</artifactId>
+        </dependency>
+        <!-- 芋道风格 security starter：JWT Token 服务 + 鉴权拦截器 + 登录上下文 -->
+        <dependency>
+            <groupId>com.enterprise.rag</groupId>
+            <artifactId>rag-spring-boot-starter-security</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-thymeleaf</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-websocket</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+    <build>
+        <finalName>rag-admin</finalName>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <!-- 排除本地真实密钥文件，禁止进入构建产物（仅保留 example 模板） -->
+                <excludes>
+                    <exclude>application-secret.yml</exclude>
+                    <exclude>application-secret.yaml</exclude>
+                    <exclude>application-local.yml</exclude>
+                    <exclude>application-local.yaml</exclude>
+                </excludes>
+            </resource>
+        </resources>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <version>3.2.5</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>repackage</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

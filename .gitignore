@@ -1,0 +1,65 @@
+# ===== 构建产物 =====
+target/
+!.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+# ===== IDE =====
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.project
+.classpath
+.factorypath
+*.swp
+
+# ===== 操作系统 =====
+.DS_Store
+Thumbs.db
+
+# ===== 日志 =====
+*.log
+logs/
+
+# ===== 运行时数据（不入库）=====
+# 用户上传文件
+uploads/
+# 磁盘向量存储数据
+vector-data/
+# Milvus 容器数据卷
+docker-milvus/milvus-data/
+
+# ===== 敏感配置（本地覆盖，不入库）=====
+application-local.yml
+application-local.yaml
+application-prod.yml
+application-prod.yaml
+application-secret.yml
+application-secret.yaml
+*.env
+.env
+
+# ===== 证书/密钥 =====
+*.jks
+*.p12
+*.pfx
+*.key
+*.pem
+*.cer
+*.crt
+
+# ===== 临时/备份 =====
+*.tmp
+*.bak
+*.backup
+.cache/
+
+# ===== jar 解压/运行产物（防止误提交）=====
+BOOT-INF/
+META-INF/
+org/
+application-secret.yml
+application-secret.yaml

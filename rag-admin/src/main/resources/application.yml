@@ -1,0 +1,134 @@
+server:
+  port: 8080
+  servlet:
+    context-path: /
+
+spring:
+  application:
+    name: rag-admin
+  # 可选引入本地密钥文件（application-secret.yml，已 gitignore，不入库）；
+  # 文件缺失时 optional: 前缀保证不报错。真实 key 也可通过环境变量 RAG_XXX_API_KEY 注入。
+  config:
+    import:
+      - optional:classpath:application-secret.yml
+      - optional:file:./application-secret.yml
+  datasource:
+    type: com.alibaba.druid.pool.DruidDataSource
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://localhost:3306/rag?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    username: root
+    password: root
+    druid:
+      initial-size: 5
+      min-idle: 5
+      max-active: 20
+      max-wait: 60000
+      connection-init-sqls: SET NAMES utf8mb4
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      database: 0
+      timeout: 3000ms
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 100MB
+  thymeleaf:
+    cache: false
+
+mybatis-plus:
+  mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: com.enterprise.rag.domain.entity
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      id-type: assign_id
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+rag:
+  # 安全认证（rag-spring-boot-starter-security 自动装配）
+  security:
+    enabled: true
+    # 生产环境务必通过环境变量或本地配置覆盖为独立密钥（至少 32 字节）
+    # secret: ${RAG_JWT_SECRET:enterprise-rag-framework-secret-key-2024-please-change-it}
+    header: Authorization
+    prefix: "Bearer "
+    # 登录态有效期 24 小时（毫秒）
+    expire-time: 86400000
+    permit-all:
+      - /api/login
+      - /api/register
+      - /
+      - /index.html
+      - /static/**
+      - /favicon.ico
+      - /error
+  upload:
+    dir: C:/Users/42974/Desktop/enterprise-rag-framework/uploads
+  llm:
+    default-provider: ollama
+    default-chat-model: qwen2:7b
+    default-embedding-model: nomic-embed-text
+    default-dimension: 768
+    providers:
+      ollama:
+        api-key: ${RAG_OLLAMA_API_KEY:}
+        base-url: http://localhost:11434
+        chat-model: qwen2:7b
+        embedding-model: nomic-embed-text
+        embedding-dimension: 768
+        temperature: 0.2
+        max-tokens: 2048
+        timeout: 600000
+      openai:
+        api-key: ${RAG_OPENAI_API_KEY:}
+        base-url: https://api.openai.com/v1
+        chat-model: gpt-3.5-turbo
+        embedding-model: text-embedding-ada-002
+        embedding-dimension: 1536
+        temperature: 0.2
+        max-tokens: 2048
+      deepseek:
+        api-key: ${RAG_DEEPSEEK_API_KEY:}
+        base-url: https://api.deepseek.com/v1
+        chat-model: deepseek-chat
+        embedding-model: deepseek-embedding
+        embedding-dimension: 1536
+        temperature: 0.2
+        max-tokens: 2048
+      qwen:
+        api-key: ${RAG_QWEN_API_KEY:}
+        base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
+        chat-model: qwen-plus
+        embedding-model: text-embedding-v3
+        embedding-dimension: 1536
+        temperature: 0.2
+        max-tokens: 2048
+      kimi:
+        api-key: ${RAG_KIMI_API_KEY:}
+        base-url: https://api.moonshot.cn/v1
+        chat-model: moonshot-v1-8k
+        embedding-model: moonshot-embedding-v1
+        embedding-dimension: 1536
+        temperature: 0.2
+        max-tokens: 2048
+  vector:
+    default-type: disk
+    disk:
+      path: C:/Users/42974/Desktop/enterprise-rag-framework/vector-data
+    stores:
+      milvus:
+        host: localhost
+        port: 19530
+        api-key:
+        secure: false
+
+logging:
+  level:
+    com.enterprise.rag: info
+    org.springframework: info
